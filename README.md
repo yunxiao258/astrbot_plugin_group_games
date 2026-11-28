@@ -104,7 +104,7 @@
 | `game24_cooldown_seconds` | int | 3 | 24 点每人提交算式的最小间隔（秒），防止刷屏 |
 | `price_seconds` | int | 120 | 猜价格单局限时（秒） |
 | `price_cooldown_seconds` | int | 3 | 猜价格每人两次猜测的最小间隔（秒），防止刷屏 |
-| `scores_file` | string | `scores.json` | 积分持久化 JSON 文件路径（相对路径基于插件目录解析） |
+| `scores_file` | string | `scores.json` | 积分持久化 JSON 文件路径（相对路径基于插件数据目录 `data/plugin_data/astrbot_plugin_group_games/` 解析） |
 
 ## 开发与测试
 

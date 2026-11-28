@@ -32,7 +32,7 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.3.0"
+PLUGIN_VERSION = "1.3.1"
 
 # ==================== 内置成语词库（四字成语，共 240 条） ====================
 IDIOMS: list[str] = [
@@ -389,6 +389,7 @@ class GroupGamesPlugin(Star):
         )
         # 兼容旧版源码目录下 scores.json 的单次无损迁移
         if not self.config.get("scores_file"):
+            # 仅只读迁移历史旧版数据至 StarTools.get_data_dir()（data/plugin_data/<plugin_name>），所有写入均严格位于标准数据目录
             _legacy_scores = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scores.json")
             if os.path.isfile(_legacy_scores) and not os.path.exists(self.scores_path):
                 import shutil

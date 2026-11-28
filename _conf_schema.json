@@ -70,7 +70,7 @@
     "default": 3
   },
   "scores_file": {
-    "description": "积分持久化 JSON 文件路径（相对路径基于插件目录解析）",
+    "description": "积分持久化 JSON 文件路径（相对路径基于插件数据目录 data/plugin_data/astrbot_plugin_group_games/ 解析）",
     "type": "string",
     "default": "scores.json"
   }

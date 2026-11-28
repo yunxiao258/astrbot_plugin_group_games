@@ -22,7 +22,7 @@ from itertools import permutations, product
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.all import Plain
 from astrbot.api.event import filter, AstrMessageEvent
-from astrbot.api.star import Context, Star, register
+from astrbot.api.star import Context, Star, StarTools, register
 
 PLUGIN_NAME = "astrbot_plugin_group_games"
 PLUGIN_AUTHOR = "云晓"
@@ -32,7 +32,7 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.2.1"
+PLUGIN_VERSION = "1.3.0"
 
 # ==================== 内置成语词库（四字成语，共 240 条） ====================
 IDIOMS: list[str] = [
@@ -370,18 +370,32 @@ class GroupGamesPlugin(Star):
         self.price_cooldown = self._safe_int(
             self.config.get("price_cooldown_seconds"), 3
         )
-        # 积分持久化文件（相对路径基于插件目录解析）
-        default_scores = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "scores.json"
-        )
+        # 积分持久化文件：优先使用 AstrBot 官方 StarTools.get_data_dir()
+        try:
+            _data_dir = os.path.abspath(str(StarTools.get_data_dir(PLUGIN_NAME)))
+        except Exception:
+            _data_dir = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                "plugin_data",
+                PLUGIN_NAME,
+            )
+        os.makedirs(_data_dir, exist_ok=True)
+        default_scores = os.path.join(_data_dir, "scores.json")
         scores_cfg = self.config.get("scores_file") or default_scores
         self.scores_path = (
             scores_cfg
             if os.path.isabs(scores_cfg)
-            else os.path.join(
-                os.path.dirname(os.path.abspath(__file__)), scores_cfg
-            )
+            else os.path.join(_data_dir, scores_cfg)
         )
+        # 兼容旧版源码目录下 scores.json 的单次无损迁移
+        if not self.config.get("scores_file"):
+            _legacy_scores = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scores.json")
+            if os.path.isfile(_legacy_scores) and not os.path.exists(self.scores_path):
+                import shutil
+                try:
+                    shutil.copy2(_legacy_scores, self.scores_path)
+                except Exception:
+                    pass
         # 游戏状态：session key -> {"guess": ..., "chain": ..., "song": ..., ...}
         self._sessions: dict[str, dict] = {}
         self._cleanup_task: asyncio.Task | None = None

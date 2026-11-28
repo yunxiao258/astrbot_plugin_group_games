@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """AstrBot 群聊互动小游戏插件：猜数字 / 成语接龙 / 猜歌名 / 谁是卧底 / 猜成语 / 24点 / 猜价格。
 
 大部分小游戏按群/会话（session umo）隔离状态，互不干扰；
@@ -21,8 +20,8 @@ from itertools import permutations, product
 
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.all import Plain
-from astrbot.api.event import filter, AstrMessageEvent
-from astrbot.api.star import Context, Star, StarTools, register
+from astrbot.api.event import AstrMessageEvent, filter
+from astrbot.api.star import Context, Star, StarTools
 
 PLUGIN_NAME = "astrbot_plugin_group_games"
 PLUGIN_AUTHOR = "云晓"
@@ -32,97 +31,530 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.3.1"
+PLUGIN_VERSION = "1.3.2"
 
 # ==================== 内置成语词库（四字成语，共 240 条） ====================
 IDIOMS: list[str] = [
-    "爱不释手", "安居乐业", "百发百中", "百花齐放", "百折不挠", "半途而废",
-    "饱经风霜", "杯水车薪", "背水一战", "比翼双飞", "闭门造车", "变幻莫测",
-    "别有洞天", "冰天雪地", "博古通今", "不耻下问", "不寒而栗", "不劳而获",
-    "不约而同", "才高八斗", "草木皆兵", "层出不穷", "差强人意", "车水马龙",
-    "称心如意", "趁热打铁", "成竹在胸", "赤胆忠心", "宠辱不惊", "出类拔萃",
-    "初出茅庐", "触目惊心", "川流不息", "垂头丧气", "唇亡齿寒", "从容不迫",
-    "粗茶淡饭", "寸草不生", "大器晚成", "大公无私", "大显身手", "大智若愚",
-    "单枪匹马", "胆大心细", "当机立断", "刀山火海", "倒背如流", "得心应手",
-    "滴水穿石", "地大物博", "颠三倒四", "点石成金", "雕虫小技", "东山再起",
-    "斗转星移", "独出心裁", "独一无二", "对牛弹琴", "对症下药", "恩将仇报",
-    "耳濡目染", "翻山越岭", "反败为胜", "返老还童", "方兴未艾", "飞黄腾达",
-    "废寝忘食", "分道扬镳", "奋不顾身", "风调雨顺", "风平浪静", "风驰电掣",
-    "锋芒毕露", "逢凶化吉", "扶摇直上", "浮光掠影", "福星高照", "赴汤蹈火",
-    "覆水难收", "改过自新", "甘拜下风", "高瞻远瞩", "高枕无忧", "隔岸观火",
-    "各显神通", "功成名就", "攻其不备", "古色古香", "蛊惑人心", "顾此失彼",
-    "刮目相看", "寡不敌众", "拐弯抹角", "光明磊落", "鬼斧神工", "国泰民安",
-    "过目不忘", "海底捞针", "海阔天空", "邯郸学步", "含辛茹苦", "汗马功劳",
-    "好事多磨", "浩浩荡荡", "和盘托出", "鹤立鸡群", "横七竖八", "哄堂大笑",
-    "狐假虎威", "虎头蛇尾", "花好月圆", "花言巧语", "画龙点睛", "画蛇添足",
-    "欢天喜地", "慌不择路", "恍然大悟", "灰心丧气", "回天乏术", "讳疾忌医",
-    "绘声绘色", "浑水摸鱼", "豁然开朗", "饥不择食", "机不可失", "鸡飞蛋打",
-    "积少成多", "急中生智", "集思广益", "记忆犹新", "家喻户晓", "坚持不懈",
-    "坚如磐石", "见多识广", "见机行事", "见义勇为", "江郎才尽", "将计就计",
-    "交头接耳", "焦头烂额", "脚踏实地", "接二连三", "捷足先登", "竭尽全力",
-    "金碧辉煌", "金蝉脱壳", "金玉良言", "津津有味", "锦上添花", "尽心尽力",
-    "进退两难", "惊弓之鸟", "惊天动地", "精益求精", "井井有条", "居高临下",
-    "鞠躬尽瘁", "举一反三", "举世闻名", "举足轻重", "聚精会神", "绝处逢生",
-    "开诚布公", "开门见山", "开天辟地", "侃侃而谈", "刻不容缓", "刻舟求剑",
-    "空穴来风", "口若悬河", "苦口婆心", "快马加鞭", "狂风暴雨", "脍炙人口",
-    "滥竽充数", "狼狈为奸", "老马识途", "乐不思蜀", "雷厉风行", "冷嘲热讽",
-    "理直气壮", "力挽狂澜", "励精图治", "良药苦口", "两全其美", "量力而行",
-    "了如指掌", "临危不惧", "淋漓尽致", "琳琅满目", "流连忘返", "柳暗花明",
-    "六神无主", "龙飞凤舞", "龙马精神", "龙腾虎跃", "炉火纯青", "鹿死谁手",
-    "乱七八糟", "络绎不绝", "落花流水", "落井下石", "马到成功", "埋头苦干",
-    "满载而归", "漫不经心", "毛遂自荐", "门可罗雀", "闷闷不乐", "面红耳赤",
-    "妙不可言", "名不虚传", "名副其实", "明察秋毫", "明哲保身", "模棱两可",
-    "莫名其妙", "墨守成规", "目不转睛", "目中无人", "目瞪口呆", "南辕北辙",
-    "难能可贵", "能说会道", "鸟语花香", "宁缺毋滥", "弄巧成拙", "怒发冲冠",
-    "呕心沥血", "藕断丝连", "拍案叫绝", "排山倒海", "盘根错节", "抛砖引玉",
-    "披荆斩棘", "平步青云", "平分秋色", "破釜沉舟", "七上八下", "七嘴八舌",
-    "旗开得胜", "杞人忧天", "千变万化", "千方百计", "千军万马", "千钧一发",
-    "千篇一律", "千载难逢", "前车之鉴", "前赴后继", "前功尽弃", "巧夺天工",
-    "亲密无间", "勤能补拙", "沁人心脾", "青出于蓝", "轻车熟路", "轻而易举",
-    "倾盆大雨", "情不自禁", "情投意合", "晴天霹雳", "穷途末路", "秋高气爽",
-    "曲高和寡", "取长补短", "全力以赴", "全神贯注", "群策群力", "人山人海",
-    "人云亦云", "忍辱负重", "任劳任怨", "日积月累", "日月如梭", "融会贯通",
-    "如虎添翼", "如胶似漆", "如雷贯耳", "如梦初醒", "如鱼得水", "入木三分",
-    "三顾茅庐", "三心二意", "三言两语", "山清水秀", "山穷水尽", "善始善终",
-    "赏心悦目", "上行下效", "少见多怪", "舍己为人", "舍生取义", "设身处地",
-    "身经百战", "身临其境", "深入浅出", "深思熟虑", "神采奕奕", "神通广大",
-    "审时度势", "生龙活虎", "声东击西", "胜券在握", "石破天惊", "十全十美",
-    "实事求是", "守株待兔", "水到渠成", "水落石出", "水乳交融", "水深火热",
-    "水泄不通", "顺理成章", "司空见惯", "四海为家", "四面楚歌", "四通八达",
-    "似是而非", "肃然起敬", "随波逐流", "随机应变", "随心所欲", "损人利己",
-    "谈笑风生", "叹为观止", "天翻地覆", "天花乱坠", "天经地义", "天罗地网",
-    "天南地北", "天壤之别", "天衣无缝", "铁面无私", "同甘共苦", "同舟共济",
-    "投其所好", "突飞猛进", "图穷匕见", "土崩瓦解", "推陈出新", "脱颖而出",
-    "歪打正着", "外强中干", "完璧归赵", "玩物丧志", "万籁俱寂", "万无一失",
-    "亡羊补牢", "忘恩负义", "望尘莫及", "望梅止渴", "望洋兴叹", "危言耸听",
-    "威风凛凛", "唯命是从", "未雨绸缪", "温故知新", "闻鸡起舞", "稳如泰山",
-    "问心无愧", "卧薪尝胆", "无边无际", "无出其右", "无地自容", "无价之宝",
-    "无可奈何", "无穷无尽", "无声无息", "无所适从", "无微不至", "无忧无虑",
-    "五光十色", "五花八门", "五体投地", "物美价廉", "物以类聚", "喜出望外",
-    "喜气洋洋", "细水长流", "狭路相逢", "先发制人", "先见之明", "相得益彰",
-    "相敬如宾", "想入非非", "小心翼翼", "心花怒放", "心旷神怡", "心灵手巧",
-    "心满意足", "心有灵犀", "心直口快", "欣欣向荣", "欣喜若狂", "新陈代谢",
-    "信口开河", "兴高采烈", "行云流水", "幸灾乐祸", "雄心壮志", "虚怀若谷",
-    "栩栩如生", "旭日东升", "悬梁刺股", "学富五车", "雪中送炭", "严阵以待",
-    "言而无信", "言而有信", "眼高手低", "扬长避短", "扬眉吐气", "摇摇欲坠",
-    "一波三折", "一尘不染", "一成不变", "一筹莫展", "一触即发", "一蹴而就",
-    "一刀两断", "一分为二", "一鼓作气", "一箭双雕", "一举两得", "一鸣惊人",
-    "一目了然", "一如既往", "一丝不苟", "一往无前", "一望无际", "一五一十",
-    "一言九鼎", "一针见血", "一知半解", "一字千金", "依依不舍", "仪表堂堂",
-    "以德报怨", "以毒攻毒", "以逸待劳", "义不容辞", "义无反顾", "异口同声",
-    "异想天开", "抑扬顿挫", "易如反掌", "意气风发", "意味深长", "因地制宜",
-    "因小失大", "饮水思源", "迎刃而解", "勇往直前", "优柔寡断", "犹豫不决",
-    "游刃有余", "有备无患", "有口皆碑", "有名无实", "有目共睹", "有始有终",
-    "有条不紊", "有勇无谋", "愚公移山", "与日俱增", "语重心长", "欲盖弥彰",
-    "欲擒故纵", "原封不动", "源远流长", "运筹帷幄", "载歌载舞", "再接再厉",
-    "赞不绝口", "择善而从", "张灯结彩", "张冠李戴", "招兵买马", "朝气蓬勃",
-    "朝三暮四", "针锋相对", "真知灼见", "争分夺秒", "争先恐后", "蒸蒸日上",
-    "知己知彼", "知难而进", "执迷不悟", "只争朝夕", "纸上谈兵", "指鹿为马",
-    "志同道合", "智勇双全", "置之不理", "中流砥柱", "众口一词", "众叛亲离",
-    "众志成城", "周而复始", "珠联璧合", "转危为安", "装模作样", "壮志凌云",
-    "追本溯源", "自暴自弃", "自不量力", "自告奋勇", "自力更生", "自食其果",
-    "自相矛盾", "自以为是", "自知之明", "自作自受", "纵横交错", "走马观花",
-    "足智多谋", "坐井观天", "坐立不安", "坐享其成",
+    "爱不释手",
+    "安居乐业",
+    "百发百中",
+    "百花齐放",
+    "百折不挠",
+    "半途而废",
+    "饱经风霜",
+    "杯水车薪",
+    "背水一战",
+    "比翼双飞",
+    "闭门造车",
+    "变幻莫测",
+    "别有洞天",
+    "冰天雪地",
+    "博古通今",
+    "不耻下问",
+    "不寒而栗",
+    "不劳而获",
+    "不约而同",
+    "才高八斗",
+    "草木皆兵",
+    "层出不穷",
+    "差强人意",
+    "车水马龙",
+    "称心如意",
+    "趁热打铁",
+    "成竹在胸",
+    "赤胆忠心",
+    "宠辱不惊",
+    "出类拔萃",
+    "初出茅庐",
+    "触目惊心",
+    "川流不息",
+    "垂头丧气",
+    "唇亡齿寒",
+    "从容不迫",
+    "粗茶淡饭",
+    "寸草不生",
+    "大器晚成",
+    "大公无私",
+    "大显身手",
+    "大智若愚",
+    "单枪匹马",
+    "胆大心细",
+    "当机立断",
+    "刀山火海",
+    "倒背如流",
+    "得心应手",
+    "滴水穿石",
+    "地大物博",
+    "颠三倒四",
+    "点石成金",
+    "雕虫小技",
+    "东山再起",
+    "斗转星移",
+    "独出心裁",
+    "独一无二",
+    "对牛弹琴",
+    "对症下药",
+    "恩将仇报",
+    "耳濡目染",
+    "翻山越岭",
+    "反败为胜",
+    "返老还童",
+    "方兴未艾",
+    "飞黄腾达",
+    "废寝忘食",
+    "分道扬镳",
+    "奋不顾身",
+    "风调雨顺",
+    "风平浪静",
+    "风驰电掣",
+    "锋芒毕露",
+    "逢凶化吉",
+    "扶摇直上",
+    "浮光掠影",
+    "福星高照",
+    "赴汤蹈火",
+    "覆水难收",
+    "改过自新",
+    "甘拜下风",
+    "高瞻远瞩",
+    "高枕无忧",
+    "隔岸观火",
+    "各显神通",
+    "功成名就",
+    "攻其不备",
+    "古色古香",
+    "蛊惑人心",
+    "顾此失彼",
+    "刮目相看",
+    "寡不敌众",
+    "拐弯抹角",
+    "光明磊落",
+    "鬼斧神工",
+    "国泰民安",
+    "过目不忘",
+    "海底捞针",
+    "海阔天空",
+    "邯郸学步",
+    "含辛茹苦",
+    "汗马功劳",
+    "好事多磨",
+    "浩浩荡荡",
+    "和盘托出",
+    "鹤立鸡群",
+    "横七竖八",
+    "哄堂大笑",
+    "狐假虎威",
+    "虎头蛇尾",
+    "花好月圆",
+    "花言巧语",
+    "画龙点睛",
+    "画蛇添足",
+    "欢天喜地",
+    "慌不择路",
+    "恍然大悟",
+    "灰心丧气",
+    "回天乏术",
+    "讳疾忌医",
+    "绘声绘色",
+    "浑水摸鱼",
+    "豁然开朗",
+    "饥不择食",
+    "机不可失",
+    "鸡飞蛋打",
+    "积少成多",
+    "急中生智",
+    "集思广益",
+    "记忆犹新",
+    "家喻户晓",
+    "坚持不懈",
+    "坚如磐石",
+    "见多识广",
+    "见机行事",
+    "见义勇为",
+    "江郎才尽",
+    "将计就计",
+    "交头接耳",
+    "焦头烂额",
+    "脚踏实地",
+    "接二连三",
+    "捷足先登",
+    "竭尽全力",
+    "金碧辉煌",
+    "金蝉脱壳",
+    "金玉良言",
+    "津津有味",
+    "锦上添花",
+    "尽心尽力",
+    "进退两难",
+    "惊弓之鸟",
+    "惊天动地",
+    "精益求精",
+    "井井有条",
+    "居高临下",
+    "鞠躬尽瘁",
+    "举一反三",
+    "举世闻名",
+    "举足轻重",
+    "聚精会神",
+    "绝处逢生",
+    "开诚布公",
+    "开门见山",
+    "开天辟地",
+    "侃侃而谈",
+    "刻不容缓",
+    "刻舟求剑",
+    "空穴来风",
+    "口若悬河",
+    "苦口婆心",
+    "快马加鞭",
+    "狂风暴雨",
+    "脍炙人口",
+    "滥竽充数",
+    "狼狈为奸",
+    "老马识途",
+    "乐不思蜀",
+    "雷厉风行",
+    "冷嘲热讽",
+    "理直气壮",
+    "力挽狂澜",
+    "励精图治",
+    "良药苦口",
+    "两全其美",
+    "量力而行",
+    "了如指掌",
+    "临危不惧",
+    "淋漓尽致",
+    "琳琅满目",
+    "流连忘返",
+    "柳暗花明",
+    "六神无主",
+    "龙飞凤舞",
+    "龙马精神",
+    "龙腾虎跃",
+    "炉火纯青",
+    "鹿死谁手",
+    "乱七八糟",
+    "络绎不绝",
+    "落花流水",
+    "落井下石",
+    "马到成功",
+    "埋头苦干",
+    "满载而归",
+    "漫不经心",
+    "毛遂自荐",
+    "门可罗雀",
+    "闷闷不乐",
+    "面红耳赤",
+    "妙不可言",
+    "名不虚传",
+    "名副其实",
+    "明察秋毫",
+    "明哲保身",
+    "模棱两可",
+    "莫名其妙",
+    "墨守成规",
+    "目不转睛",
+    "目中无人",
+    "目瞪口呆",
+    "南辕北辙",
+    "难能可贵",
+    "能说会道",
+    "鸟语花香",
+    "宁缺毋滥",
+    "弄巧成拙",
+    "怒发冲冠",
+    "呕心沥血",
+    "藕断丝连",
+    "拍案叫绝",
+    "排山倒海",
+    "盘根错节",
+    "抛砖引玉",
+    "披荆斩棘",
+    "平步青云",
+    "平分秋色",
+    "破釜沉舟",
+    "七上八下",
+    "七嘴八舌",
+    "旗开得胜",
+    "杞人忧天",
+    "千变万化",
+    "千方百计",
+    "千军万马",
+    "千钧一发",
+    "千篇一律",
+    "千载难逢",
+    "前车之鉴",
+    "前赴后继",
+    "前功尽弃",
+    "巧夺天工",
+    "亲密无间",
+    "勤能补拙",
+    "沁人心脾",
+    "青出于蓝",
+    "轻车熟路",
+    "轻而易举",
+    "倾盆大雨",
+    "情不自禁",
+    "情投意合",
+    "晴天霹雳",
+    "穷途末路",
+    "秋高气爽",
+    "曲高和寡",
+    "取长补短",
+    "全力以赴",
+    "全神贯注",
+    "群策群力",
+    "人山人海",
+    "人云亦云",
+    "忍辱负重",
+    "任劳任怨",
+    "日积月累",
+    "日月如梭",
+    "融会贯通",
+    "如虎添翼",
+    "如胶似漆",
+    "如雷贯耳",
+    "如梦初醒",
+    "如鱼得水",
+    "入木三分",
+    "三顾茅庐",
+    "三心二意",
+    "三言两语",
+    "山清水秀",
+    "山穷水尽",
+    "善始善终",
+    "赏心悦目",
+    "上行下效",
+    "少见多怪",
+    "舍己为人",
+    "舍生取义",
+    "设身处地",
+    "身经百战",
+    "身临其境",
+    "深入浅出",
+    "深思熟虑",
+    "神采奕奕",
+    "神通广大",
+    "审时度势",
+    "生龙活虎",
+    "声东击西",
+    "胜券在握",
+    "石破天惊",
+    "十全十美",
+    "实事求是",
+    "守株待兔",
+    "水到渠成",
+    "水落石出",
+    "水乳交融",
+    "水深火热",
+    "水泄不通",
+    "顺理成章",
+    "司空见惯",
+    "四海为家",
+    "四面楚歌",
+    "四通八达",
+    "似是而非",
+    "肃然起敬",
+    "随波逐流",
+    "随机应变",
+    "随心所欲",
+    "损人利己",
+    "谈笑风生",
+    "叹为观止",
+    "天翻地覆",
+    "天花乱坠",
+    "天经地义",
+    "天罗地网",
+    "天南地北",
+    "天壤之别",
+    "天衣无缝",
+    "铁面无私",
+    "同甘共苦",
+    "同舟共济",
+    "投其所好",
+    "突飞猛进",
+    "图穷匕见",
+    "土崩瓦解",
+    "推陈出新",
+    "脱颖而出",
+    "歪打正着",
+    "外强中干",
+    "完璧归赵",
+    "玩物丧志",
+    "万籁俱寂",
+    "万无一失",
+    "亡羊补牢",
+    "忘恩负义",
+    "望尘莫及",
+    "望梅止渴",
+    "望洋兴叹",
+    "危言耸听",
+    "威风凛凛",
+    "唯命是从",
+    "未雨绸缪",
+    "温故知新",
+    "闻鸡起舞",
+    "稳如泰山",
+    "问心无愧",
+    "卧薪尝胆",
+    "无边无际",
+    "无出其右",
+    "无地自容",
+    "无价之宝",
+    "无可奈何",
+    "无穷无尽",
+    "无声无息",
+    "无所适从",
+    "无微不至",
+    "无忧无虑",
+    "五光十色",
+    "五花八门",
+    "五体投地",
+    "物美价廉",
+    "物以类聚",
+    "喜出望外",
+    "喜气洋洋",
+    "细水长流",
+    "狭路相逢",
+    "先发制人",
+    "先见之明",
+    "相得益彰",
+    "相敬如宾",
+    "想入非非",
+    "小心翼翼",
+    "心花怒放",
+    "心旷神怡",
+    "心灵手巧",
+    "心满意足",
+    "心有灵犀",
+    "心直口快",
+    "欣欣向荣",
+    "欣喜若狂",
+    "新陈代谢",
+    "信口开河",
+    "兴高采烈",
+    "行云流水",
+    "幸灾乐祸",
+    "雄心壮志",
+    "虚怀若谷",
+    "栩栩如生",
+    "旭日东升",
+    "悬梁刺股",
+    "学富五车",
+    "雪中送炭",
+    "严阵以待",
+    "言而无信",
+    "言而有信",
+    "眼高手低",
+    "扬长避短",
+    "扬眉吐气",
+    "摇摇欲坠",
+    "一波三折",
+    "一尘不染",
+    "一成不变",
+    "一筹莫展",
+    "一触即发",
+    "一蹴而就",
+    "一刀两断",
+    "一分为二",
+    "一鼓作气",
+    "一箭双雕",
+    "一举两得",
+    "一鸣惊人",
+    "一目了然",
+    "一如既往",
+    "一丝不苟",
+    "一往无前",
+    "一望无际",
+    "一五一十",
+    "一言九鼎",
+    "一针见血",
+    "一知半解",
+    "一字千金",
+    "依依不舍",
+    "仪表堂堂",
+    "以德报怨",
+    "以毒攻毒",
+    "以逸待劳",
+    "义不容辞",
+    "义无反顾",
+    "异口同声",
+    "异想天开",
+    "抑扬顿挫",
+    "易如反掌",
+    "意气风发",
+    "意味深长",
+    "因地制宜",
+    "因小失大",
+    "饮水思源",
+    "迎刃而解",
+    "勇往直前",
+    "优柔寡断",
+    "犹豫不决",
+    "游刃有余",
+    "有备无患",
+    "有口皆碑",
+    "有名无实",
+    "有目共睹",
+    "有始有终",
+    "有条不紊",
+    "有勇无谋",
+    "愚公移山",
+    "与日俱增",
+    "语重心长",
+    "欲盖弥彰",
+    "欲擒故纵",
+    "原封不动",
+    "源远流长",
+    "运筹帷幄",
+    "载歌载舞",
+    "再接再厉",
+    "赞不绝口",
+    "择善而从",
+    "张灯结彩",
+    "张冠李戴",
+    "招兵买马",
+    "朝气蓬勃",
+    "朝三暮四",
+    "针锋相对",
+    "真知灼见",
+    "争分夺秒",
+    "争先恐后",
+    "蒸蒸日上",
+    "知己知彼",
+    "知难而进",
+    "执迷不悟",
+    "只争朝夕",
+    "纸上谈兵",
+    "指鹿为马",
+    "志同道合",
+    "智勇双全",
+    "置之不理",
+    "中流砥柱",
+    "众口一词",
+    "众叛亲离",
+    "众志成城",
+    "周而复始",
+    "珠联璧合",
+    "转危为安",
+    "装模作样",
+    "壮志凌云",
+    "追本溯源",
+    "自暴自弃",
+    "自不量力",
+    "自告奋勇",
+    "自力更生",
+    "自食其果",
+    "自相矛盾",
+    "自以为是",
+    "自知之明",
+    "自作自受",
+    "纵横交错",
+    "走马观花",
+    "足智多谋",
+    "坐井观天",
+    "坐立不安",
+    "坐享其成",
 ]
 
 # ==================== 内置歌单（标题 + 歌手 + 一句歌词提示） ====================
@@ -147,7 +579,11 @@ SONGS: list[dict] = [
     {"title": "传奇", "artist": "王菲", "lyric": "只是因为在人群中多看了你一眼"},
     {"title": "成都", "artist": "赵雷", "lyric": "和我在成都的街头走一走"},
     {"title": "南山南", "artist": "马頔", "lyric": "你在南方的艳阳里，大雪纷飞"},
-    {"title": "夜空中最亮的星", "artist": "逃跑计划", "lyric": "夜空中最亮的星，能否听清"},
+    {
+        "title": "夜空中最亮的星",
+        "artist": "逃跑计划",
+        "lyric": "夜空中最亮的星，能否听清",
+    },
     {"title": "贝加尔湖畔", "artist": "李健", "lyric": "多少年以后，往事随云走"},
     {"title": "朋友", "artist": "周华健", "lyric": "朋友一生一起走"},
     {"title": "月亮代表我的心", "artist": "邓丽君", "lyric": "你问我爱你有多深"},
@@ -204,58 +640,266 @@ SPY_WORDS: list[tuple[str, str]] = [
 
 # ==================== 猜成语题库（谜面 + 答案 + 解释，共 52 条） ====================
 IDIOM_QUIZZES: list[dict] = [
-    {"clue": "形容非常高兴、快乐的样子", "answer": "欢天喜地", "explain": "形容非常高兴、快乐。喜、乐：快乐。"},
-    {"clue": "形容非常害怕，身子发抖", "answer": "不寒而栗", "explain": "不冷而发抖。形容非常恐惧。"},
-    {"clue": "形容十分留恋，舍不得离开", "answer": "恋恋不舍", "explain": "形容舍不得离开。恋恋：留恋。"},
-    {"clue": "比喻双方势均力敌，不相上下", "answer": "旗鼓相当", "explain": "双方力量相当，不分上下。旗鼓：古时作战用的旗帜和战鼓。"},
-    {"clue": "形容说话算数，说到做到", "answer": "一言九鼎", "explain": "一句话抵得上九鼎重。形容说话极有分量，说到做到。"},
-    {"clue": "比喻行动迅速，立刻见效", "answer": "立竿见影", "explain": "在阳光下竖起竹竿，立刻就看到影子。比喻见效迅速。"},
-    {"clue": "形容很舍不得离开自己熟悉的地方", "answer": "依依不舍", "explain": "形容舍不得离开。依依：留恋的样子。"},
-    {"clue": "比喻局势危急，情况十分紧张", "answer": "千钧一发", "explain": "千钧重物吊在一根发丝上。比喻情况万分危急。"},
-    {"clue": "形容时间过得飞快", "answer": "光阴似箭", "explain": "时间像箭一样飞逝。形容时间流逝极快。"},
-    {"clue": "比喻做事非常顺利，一举成功", "answer": "马到成功", "explain": "战马一到就取胜。形容事情顺利，很快成功。"},
-    {"clue": "形容记忆深刻，永不忘却", "answer": "刻骨铭心", "explain": "铭刻在心灵深处。形容记忆深刻，永远不忘。"},
-    {"clue": "比喻互相配合，亲密无间", "answer": "如胶似漆", "explain": "像胶和漆那样粘住。形容感情深厚，难分难舍。"},
-    {"clue": "形容说话滔滔不绝，口才好", "answer": "口若悬河", "explain": "说话像瀑布倾泻。形容能说会道，口才极佳。"},
-    {"clue": "比喻以小的代价换取大的利益", "answer": "以小博大", "explain": "用小的投入争取大的收益。比喻风险与收益的权衡。"},
-    {"clue": "形容做事小心谨慎，毫不马虎", "answer": "一丝不苟", "explain": "连最细微的地方也不马虎。形容做事认真细致。"},
-    {"clue": "比喻坚强不屈，坚韧不拔", "answer": "百折不挠", "explain": "无论受多少挫折都不退缩。形容意志坚强。"},
-    {"clue": "形容书籍或作品内容精彩，广为流传", "answer": "脍炙人口", "explain": "美味人人都爱吃。比喻好的诗文人人称赞传诵。"},
-    {"clue": "比喻忘恩负义，恩将仇报", "answer": "过河拆桥", "explain": "过了河就把桥拆掉。比喻达到目的后忘恩负义。"},
-    {"clue": "形容团结一致，力量强大", "answer": "众志成城", "explain": "万众一心，像坚固的城墙。形容团结一致力量无比。"},
-    {"clue": "比喻两者差别极大", "answer": "天壤之别", "explain": "像天和地一样差别巨大。比喻事物之间差异悬殊。"},
-    {"clue": "形容文章或说话简明扼要", "answer": "言简意赅", "explain": "言辞简练，意思完备。形容说话写文章简明扼要。"},
-    {"clue": "形容非常勤奋，坚持不懈", "answer": "持之以恒", "explain": "长久地坚持下去。形容有恒心，不半途而废。"},
-    {"clue": "比喻做事有条理，安排得当", "answer": "井井有条", "explain": "形容条理分明，整齐不乱。井井：整齐的样子。"},
-    {"clue": "形容数量极多，无法计算", "answer": "数不胜数", "explain": "数都数不过来。形容数量极多。"},
-    {"clue": "比喻环境非常安静", "answer": "万籁俱寂", "explain": "形容周围环境非常安静，一点声音都没有。"},
-    {"clue": "比喻人多力量大，集思广益", "answer": "集思广益", "explain": "集中众人智慧，广泛吸收有益意见。"},
-    {"clue": "形容说话做事很有分寸", "answer": "恰到好处", "explain": "说话做事正好达到最适当的地步。"},
-    {"clue": "比喻做事有始有终", "answer": "善始善终", "explain": "做事情有好的开头，也有好的结尾。形容做事能坚持到底。"},
-    {"clue": "形容遇事不慌不忙，沉着镇定", "answer": "从容不迫", "explain": "不慌不忙，沉着镇静。形容遇事镇定自若。"},
-    {"clue": "比喻互相帮助，共同进步", "answer": "取长补短", "explain": "吸取长处，弥补短处。比喻互相学习，共同提高。"},
-    {"clue": "形容兴趣浓厚，乐在其中", "answer": "津津有味", "explain": "形容很有滋味或有兴趣的样子。津：唾液。"},
-    {"clue": "比喻事物发展迅速，势不可挡", "answer": "势如破竹", "explain": "劈竹子时头上几节一破，下面就顺着刀口裂开。比喻节节胜利，毫无阻碍。"},
-    {"clue": "形容非常疲惫，没有力气", "answer": "筋疲力尽", "explain": "筋疲力竭，力气用尽。形容极度疲劳。"},
-    {"clue": "比喻眼光短浅，只看眼前", "answer": "鼠目寸光", "explain": "老鼠的眼光只有一寸远。比喻目光短浅，缺乏远见。"},
-    {"clue": "形容彻底失败，无法挽回", "answer": "一败涂地", "explain": "形容败得不可收拾。涂地：肝脑涂地。"},
-    {"clue": "比喻恰到好处地补充内容，使整体更完美", "answer": "锦上添花", "explain": "在锦上再绣花。比喻好上加好，美中添美。"},
-    {"clue": "形容非常专心，注意力高度集中", "answer": "聚精会神", "explain": "集中精神，专心致志。形容注意力高度集中。"},
-    {"clue": "比喻坚决果断，毫不犹豫", "answer": "当机立断", "explain": "抓住时机，立刻决断。形容处事果断。"},
-    {"clue": "形容数量少而珍贵", "answer": "凤毛麟角", "explain": "凤凰的毛，麒麟的角。比喻稀少而珍贵的人或事物。"},
-    {"clue": "比喻背地里说人坏话，搬弄是非", "answer": "两面三刀", "explain": "当面一套，背后一套。比喻阴险狡猾，耍两面派手法。"},
-    {"clue": "形容形势危急，万分紧迫", "answer": "火烧眉毛", "explain": "火都烧到眉毛了。比喻形势非常急迫。"},
-    {"clue": "比喻不受拘束，自由自在", "answer": "无拘无束", "explain": "没有拘束，自由自在。形容行动自由，不受限制。"},
-    {"clue": "形容两人关系亲密，感情深厚", "answer": "形影不离", "explain": "像形体和影子那样分不开。形容彼此关系密切，经常在一起。"},
-    {"clue": "比喻专心致志，不受外界干扰", "answer": "心无旁骛", "explain": "心思没有别的追求。形容专心致志，专心于一件事。"},
-    {"clue": "形容自以为是，听不进别人意见", "answer": "刚愎自用", "explain": "固执己见，自以为是。形容十分固执自信，不听取他人意见。"},
-    {"clue": "比喻做事有准备，胸有成竹", "answer": "未雨绸缪", "explain": "天还没下雨，先修补好门窗。比喻事先做好准备。"},
-    {"clue": "形容景色优美，令人心旷神怡", "answer": "赏心悦目", "explain": "看了使人心情舒畅。形容美好的景色让人心情愉快。"},
-    {"clue": "比喻力量悬殊，无法对抗", "answer": "寡不敌众", "explain": "人少的敌不过人多的。形容力量悬殊，难以取胜。"},
-    {"clue": "形容坚持不懈，最终成功", "answer": "水滴石穿", "explain": "水滴不断滴落，能把石头滴穿。比喻坚持不懈，终会成功。"},
-    {"clue": "比喻反复无常，变化多端", "answer": "变化多端", "explain": "形容变化极多，难以捉摸。端：头绪。"},
-    {"clue": "形容非常谦虚，不自高自大", "answer": "虚怀若谷", "explain": "胸怀像山谷一样深广。形容十分谦虚，能容纳各种意见。"},
-    {"clue": "比喻事情做到一半就停止", "answer": "半途而废", "explain": "走到半路就停下来。比喻做事不能坚持到底。"},
+    {
+        "clue": "形容非常高兴、快乐的样子",
+        "answer": "欢天喜地",
+        "explain": "形容非常高兴、快乐。喜、乐：快乐。",
+    },
+    {
+        "clue": "形容非常害怕，身子发抖",
+        "answer": "不寒而栗",
+        "explain": "不冷而发抖。形容非常恐惧。",
+    },
+    {
+        "clue": "形容十分留恋，舍不得离开",
+        "answer": "恋恋不舍",
+        "explain": "形容舍不得离开。恋恋：留恋。",
+    },
+    {
+        "clue": "比喻双方势均力敌，不相上下",
+        "answer": "旗鼓相当",
+        "explain": "双方力量相当，不分上下。旗鼓：古时作战用的旗帜和战鼓。",
+    },
+    {
+        "clue": "形容说话算数，说到做到",
+        "answer": "一言九鼎",
+        "explain": "一句话抵得上九鼎重。形容说话极有分量，说到做到。",
+    },
+    {
+        "clue": "比喻行动迅速，立刻见效",
+        "answer": "立竿见影",
+        "explain": "在阳光下竖起竹竿，立刻就看到影子。比喻见效迅速。",
+    },
+    {
+        "clue": "形容很舍不得离开自己熟悉的地方",
+        "answer": "依依不舍",
+        "explain": "形容舍不得离开。依依：留恋的样子。",
+    },
+    {
+        "clue": "比喻局势危急，情况十分紧张",
+        "answer": "千钧一发",
+        "explain": "千钧重物吊在一根发丝上。比喻情况万分危急。",
+    },
+    {
+        "clue": "形容时间过得飞快",
+        "answer": "光阴似箭",
+        "explain": "时间像箭一样飞逝。形容时间流逝极快。",
+    },
+    {
+        "clue": "比喻做事非常顺利，一举成功",
+        "answer": "马到成功",
+        "explain": "战马一到就取胜。形容事情顺利，很快成功。",
+    },
+    {
+        "clue": "形容记忆深刻，永不忘却",
+        "answer": "刻骨铭心",
+        "explain": "铭刻在心灵深处。形容记忆深刻，永远不忘。",
+    },
+    {
+        "clue": "比喻互相配合，亲密无间",
+        "answer": "如胶似漆",
+        "explain": "像胶和漆那样粘住。形容感情深厚，难分难舍。",
+    },
+    {
+        "clue": "形容说话滔滔不绝，口才好",
+        "answer": "口若悬河",
+        "explain": "说话像瀑布倾泻。形容能说会道，口才极佳。",
+    },
+    {
+        "clue": "比喻以小的代价换取大的利益",
+        "answer": "以小博大",
+        "explain": "用小的投入争取大的收益。比喻风险与收益的权衡。",
+    },
+    {
+        "clue": "形容做事小心谨慎，毫不马虎",
+        "answer": "一丝不苟",
+        "explain": "连最细微的地方也不马虎。形容做事认真细致。",
+    },
+    {
+        "clue": "比喻坚强不屈，坚韧不拔",
+        "answer": "百折不挠",
+        "explain": "无论受多少挫折都不退缩。形容意志坚强。",
+    },
+    {
+        "clue": "形容书籍或作品内容精彩，广为流传",
+        "answer": "脍炙人口",
+        "explain": "美味人人都爱吃。比喻好的诗文人人称赞传诵。",
+    },
+    {
+        "clue": "比喻忘恩负义，恩将仇报",
+        "answer": "过河拆桥",
+        "explain": "过了河就把桥拆掉。比喻达到目的后忘恩负义。",
+    },
+    {
+        "clue": "形容团结一致，力量强大",
+        "answer": "众志成城",
+        "explain": "万众一心，像坚固的城墙。形容团结一致力量无比。",
+    },
+    {
+        "clue": "比喻两者差别极大",
+        "answer": "天壤之别",
+        "explain": "像天和地一样差别巨大。比喻事物之间差异悬殊。",
+    },
+    {
+        "clue": "形容文章或说话简明扼要",
+        "answer": "言简意赅",
+        "explain": "言辞简练，意思完备。形容说话写文章简明扼要。",
+    },
+    {
+        "clue": "形容非常勤奋，坚持不懈",
+        "answer": "持之以恒",
+        "explain": "长久地坚持下去。形容有恒心，不半途而废。",
+    },
+    {
+        "clue": "比喻做事有条理，安排得当",
+        "answer": "井井有条",
+        "explain": "形容条理分明，整齐不乱。井井：整齐的样子。",
+    },
+    {
+        "clue": "形容数量极多，无法计算",
+        "answer": "数不胜数",
+        "explain": "数都数不过来。形容数量极多。",
+    },
+    {
+        "clue": "比喻环境非常安静",
+        "answer": "万籁俱寂",
+        "explain": "形容周围环境非常安静，一点声音都没有。",
+    },
+    {
+        "clue": "比喻人多力量大，集思广益",
+        "answer": "集思广益",
+        "explain": "集中众人智慧，广泛吸收有益意见。",
+    },
+    {
+        "clue": "形容说话做事很有分寸",
+        "answer": "恰到好处",
+        "explain": "说话做事正好达到最适当的地步。",
+    },
+    {
+        "clue": "比喻做事有始有终",
+        "answer": "善始善终",
+        "explain": "做事情有好的开头，也有好的结尾。形容做事能坚持到底。",
+    },
+    {
+        "clue": "形容遇事不慌不忙，沉着镇定",
+        "answer": "从容不迫",
+        "explain": "不慌不忙，沉着镇静。形容遇事镇定自若。",
+    },
+    {
+        "clue": "比喻互相帮助，共同进步",
+        "answer": "取长补短",
+        "explain": "吸取长处，弥补短处。比喻互相学习，共同提高。",
+    },
+    {
+        "clue": "形容兴趣浓厚，乐在其中",
+        "answer": "津津有味",
+        "explain": "形容很有滋味或有兴趣的样子。津：唾液。",
+    },
+    {
+        "clue": "比喻事物发展迅速，势不可挡",
+        "answer": "势如破竹",
+        "explain": "劈竹子时头上几节一破，下面就顺着刀口裂开。比喻节节胜利，毫无阻碍。",
+    },
+    {
+        "clue": "形容非常疲惫，没有力气",
+        "answer": "筋疲力尽",
+        "explain": "筋疲力竭，力气用尽。形容极度疲劳。",
+    },
+    {
+        "clue": "比喻眼光短浅，只看眼前",
+        "answer": "鼠目寸光",
+        "explain": "老鼠的眼光只有一寸远。比喻目光短浅，缺乏远见。",
+    },
+    {
+        "clue": "形容彻底失败，无法挽回",
+        "answer": "一败涂地",
+        "explain": "形容败得不可收拾。涂地：肝脑涂地。",
+    },
+    {
+        "clue": "比喻恰到好处地补充内容，使整体更完美",
+        "answer": "锦上添花",
+        "explain": "在锦上再绣花。比喻好上加好，美中添美。",
+    },
+    {
+        "clue": "形容非常专心，注意力高度集中",
+        "answer": "聚精会神",
+        "explain": "集中精神，专心致志。形容注意力高度集中。",
+    },
+    {
+        "clue": "比喻坚决果断，毫不犹豫",
+        "answer": "当机立断",
+        "explain": "抓住时机，立刻决断。形容处事果断。",
+    },
+    {
+        "clue": "形容数量少而珍贵",
+        "answer": "凤毛麟角",
+        "explain": "凤凰的毛，麒麟的角。比喻稀少而珍贵的人或事物。",
+    },
+    {
+        "clue": "比喻背地里说人坏话，搬弄是非",
+        "answer": "两面三刀",
+        "explain": "当面一套，背后一套。比喻阴险狡猾，耍两面派手法。",
+    },
+    {
+        "clue": "形容形势危急，万分紧迫",
+        "answer": "火烧眉毛",
+        "explain": "火都烧到眉毛了。比喻形势非常急迫。",
+    },
+    {
+        "clue": "比喻不受拘束，自由自在",
+        "answer": "无拘无束",
+        "explain": "没有拘束，自由自在。形容行动自由，不受限制。",
+    },
+    {
+        "clue": "形容两人关系亲密，感情深厚",
+        "answer": "形影不离",
+        "explain": "像形体和影子那样分不开。形容彼此关系密切，经常在一起。",
+    },
+    {
+        "clue": "比喻专心致志，不受外界干扰",
+        "answer": "心无旁骛",
+        "explain": "心思没有别的追求。形容专心致志，专心于一件事。",
+    },
+    {
+        "clue": "形容自以为是，听不进别人意见",
+        "answer": "刚愎自用",
+        "explain": "固执己见，自以为是。形容十分固执自信，不听取他人意见。",
+    },
+    {
+        "clue": "比喻做事有准备，胸有成竹",
+        "answer": "未雨绸缪",
+        "explain": "天还没下雨，先修补好门窗。比喻事先做好准备。",
+    },
+    {
+        "clue": "形容景色优美，令人心旷神怡",
+        "answer": "赏心悦目",
+        "explain": "看了使人心情舒畅。形容美好的景色让人心情愉快。",
+    },
+    {
+        "clue": "比喻力量悬殊，无法对抗",
+        "answer": "寡不敌众",
+        "explain": "人少的敌不过人多的。形容力量悬殊，难以取胜。",
+    },
+    {
+        "clue": "形容坚持不懈，最终成功",
+        "answer": "水滴石穿",
+        "explain": "水滴不断滴落，能把石头滴穿。比喻坚持不懈，终会成功。",
+    },
+    {
+        "clue": "比喻反复无常，变化多端",
+        "answer": "变化多端",
+        "explain": "形容变化极多，难以捉摸。端：头绪。",
+    },
+    {
+        "clue": "形容非常谦虚，不自高自大",
+        "answer": "虚怀若谷",
+        "explain": "胸怀像山谷一样深广。形容十分谦虚，能容纳各种意见。",
+    },
+    {
+        "clue": "比喻事情做到一半就停止",
+        "answer": "半途而废",
+        "explain": "走到半路就停下来。比喻做事不能坚持到底。",
+    },
 ]
 
 # ==================== 猜价格：商品表（名称 + 参考价，共 24 件） ====================
@@ -311,10 +955,17 @@ KEY_SPY = "spy"
 KEY_IDIOM_QUIZ = "idiom_quiz"
 KEY_24 = "game24"
 KEY_PRICE = "price"
-_GAME_KEYS = (KEY_GUESS, KEY_CHAIN, KEY_SONG, KEY_SPY, KEY_IDIOM_QUIZ, KEY_24, KEY_PRICE)
+_GAME_KEYS = (
+    KEY_GUESS,
+    KEY_CHAIN,
+    KEY_SONG,
+    KEY_SPY,
+    KEY_IDIOM_QUIZ,
+    KEY_24,
+    KEY_PRICE,
+)
 
 
-@register(PLUGIN_NAME, PLUGIN_AUTHOR, PLUGIN_DESC, PLUGIN_VERSION)
 class GroupGamesPlugin(Star):
     HUB_PROTOCOL_VERSION = HUB_PROTOCOL_VERSION
     """群聊互动小游戏：猜数字 / 成语接龙 / 猜歌名"""
@@ -337,18 +988,12 @@ class GroupGamesPlugin(Star):
         # 猜数字范围最大值
         self.guess_max = self._safe_int(self.config.get("guess_max"), 100)
         # 谁是卧底：最少/最多参与人数、每轮描述与投票限时（秒）
-        self.spy_min_players = self._safe_int(
-            self.config.get("spy_min_players"), 4
-        )
-        self.spy_max_players = self._safe_int(
-            self.config.get("spy_max_players"), 8
-        )
+        self.spy_min_players = self._safe_int(self.config.get("spy_min_players"), 4)
+        self.spy_max_players = self._safe_int(self.config.get("spy_max_players"), 8)
         self.spy_describe_seconds = self._safe_int(
             self.config.get("spy_describe_seconds"), 60
         )
-        self.spy_vote_seconds = self._safe_int(
-            self.config.get("spy_vote_seconds"), 30
-        )
+        self.spy_vote_seconds = self._safe_int(self.config.get("spy_vote_seconds"), 30)
         # 猜成语：单题限时与答错冷却（秒）
         self.idiom_quiz_seconds = self._safe_int(
             self.config.get("idiom_quiz_seconds"), 60
@@ -357,16 +1002,12 @@ class GroupGamesPlugin(Star):
             self.config.get("idiom_quiz_cooldown_seconds"), 5
         )
         # 24 点：单局限时与每人提交冷却（秒）
-        self.game24_seconds = self._safe_int(
-            self.config.get("game24_seconds"), 90
-        )
+        self.game24_seconds = self._safe_int(self.config.get("game24_seconds"), 90)
         self.game24_cooldown = self._safe_int(
             self.config.get("game24_cooldown_seconds"), 3
         )
         # 猜价格：单局限时与每人猜测冷却（秒）
-        self.price_seconds = self._safe_int(
-            self.config.get("price_seconds"), 120
-        )
+        self.price_seconds = self._safe_int(self.config.get("price_seconds"), 120)
         self.price_cooldown = self._safe_int(
             self.config.get("price_cooldown_seconds"), 3
         )
@@ -375,7 +1016,9 @@ class GroupGamesPlugin(Star):
             _data_dir = os.path.abspath(str(StarTools.get_data_dir(PLUGIN_NAME)))
         except Exception:
             _data_dir = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                os.path.dirname(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                ),
                 "plugin_data",
                 PLUGIN_NAME,
             )
@@ -390,9 +1033,12 @@ class GroupGamesPlugin(Star):
         # 兼容旧版源码目录下 scores.json 的单次无损迁移
         if not self.config.get("scores_file"):
             # 仅只读迁移历史旧版数据至 StarTools.get_data_dir()（data/plugin_data/<plugin_name>），所有写入均严格位于标准数据目录
-            _legacy_scores = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scores.json")
+            _legacy_scores = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "scores.json"
+            )
             if os.path.isfile(_legacy_scores) and not os.path.exists(self.scores_path):
                 import shutil
+
                 try:
                     shutil.copy2(_legacy_scores, self.scores_path)
                 except Exception:
@@ -438,7 +1084,7 @@ class GroupGamesPlugin(Star):
     def _rest_of(event: AstrMessageEvent, cmd: str) -> str:
         """提取命令后的参数部分（容忍开头的 / 或 ／）"""
         text = (event.message_str or "").strip()
-        m = re.match(r"^[\\/／]?\s*" + re.escape(cmd) + r"\s*(.*)$", text, re.S)
+        m = re.match(r"^[\\/／]?\s*" + re.escape(cmd) + r"\s*(.*)$", text, re.DOTALL)
         return m.group(1).strip() if m else text
 
     @staticmethod
@@ -513,18 +1159,33 @@ class GroupGamesPlugin(Star):
             return s.rsplit(":", 1)[-1]
         return ""
 
-    def _add_score(self, sender_id: str, name: str, points: int, group_id: str = "") -> int:
+    def _add_score(
+        self, sender_id: str, name: str, points: int, group_id: str = ""
+    ) -> int:
         """为玩家增加积分并原子持久化，返回其累计总分"""
         points = self._safe_int(points, 0)
         if sender_id == "未知" or not sender_id:
             return 0
-        entry = self._scores.setdefault(sender_id, {"name": name or "群友", "points": 0})
+        entry = self._scores.setdefault(
+            sender_id, {"name": name or "群友", "points": 0}
+        )
         entry["points"] = entry.get("points", 0) + points
         if name:
             entry["name"] = name
         self._save_scores()
         if points > 0:
-            emit_hub_event(PLUGIN_NAME, "group_games.points_awarded", {"group_id": group_id, "user_id": sender_id, "nickname": entry["name"], "delta": points, "total": entry["points"]}, self.context)
+            emit_hub_event(
+                PLUGIN_NAME,
+                "group_games.points_awarded",
+                {
+                    "group_id": group_id,
+                    "user_id": sender_id,
+                    "nickname": entry["name"],
+                    "delta": points,
+                    "total": entry["points"],
+                },
+                self.context,
+            )
         return entry["points"]
 
     def _release_spy_lock(self, key: str):
@@ -562,10 +1223,7 @@ class GroupGamesPlugin(Star):
         max_num = game.get("max") or self.guess_max
         guess = self._safe_int(text, 0)
         if guess <= 0:
-            return (
-                f"❓ 请输入 1-{max_num} 之间的数字，"
-                f"或发送「/猜数字 放弃」结束游戏。"
-            )
+            return f"❓ 请输入 1-{max_num} 之间的数字，或发送「/猜数字 放弃」结束游戏。"
         if guess > max_num:
             return f"❌ 数字超出范围（1-{max_num}），请重新输入。"
         # 统计该玩家的尝试次数
@@ -683,7 +1341,7 @@ class GroupGamesPlugin(Star):
         # 去掉方括号后，用字符类去除空白与常见中英文标点（避免无效转义告警）
         text = (text or "").replace("[", "").replace("]", "")
         return re.sub(
-            r"[\s\u3000，。！？、；：""''（）《》_·.!?,;:(){}…~·/\\-]",
+            r"[\s\u3000，。！？、；：" "''（）《》_·.!?,;:(){}…~·/\\-]",
             "",
             text,
         ).lower()
@@ -767,9 +1425,7 @@ class GroupGamesPlugin(Star):
     @staticmethod
     def _spy_alive_list(game: dict) -> list:
         """存活玩家列表（按加入顺序），每项 (sender_id, player_dict)"""
-        return [
-            (pid, p) for pid, p in game["players"].items() if p.get("alive")
-        ]
+        return [(pid, p) for pid, p in game["players"].items() if p.get("alive")]
 
     def _spy_vote_prompt(self, game: dict) -> str:
         """生成投票阶段的提示文本（含存活玩家编号名单）"""
@@ -788,12 +1444,16 @@ class GroupGamesPlugin(Star):
             lines.append("🎉 平民获胜！卧底已被揪出。")
             for pid, p in game["players"].items():
                 if p.get("alive"):
-                    self._add_score(pid, p["name"], 3, group_id=self._extract_group_id(key))
+                    self._add_score(
+                        pid, p["name"], 3, group_id=self._extract_group_id(key)
+                    )
         elif winner == "卧底":
             lines.append("🎉 卧底获胜！成功潜伏到最后。")
             for pid, p in game["players"].items():
                 if p.get("is_spy"):
-                    self._add_score(pid, p["name"], 5, group_id=self._extract_group_id(key))
+                    self._add_score(
+                        pid, p["name"], 5, group_id=self._extract_group_id(key)
+                    )
         else:
             lines.append(f"🏁 {winner}")
         spy_name = next(
@@ -885,9 +1545,7 @@ class GroupGamesPlugin(Star):
         poll_text = self._spy_poll(key, game)
         if poll_text:
             return poll_text
-        lines = [
-            f"🕵️ 谁是卧底（第 {game['round']} 轮 · {self._spy_phase_name(game)}）"
-        ]
+        lines = [f"🕵️ 谁是卧底（第 {game['round']} 轮 · {self._spy_phase_name(game)}）"]
         for i, (_, p) in enumerate(self._spy_alive_list(game), 1):
             lines.append(f"{i}. {p['name']}")
         lines.append(
@@ -1010,9 +1668,7 @@ class GroupGamesPlugin(Star):
             game["votes"] = {}
             lines.append(self._spy_vote_prompt(game))
         else:
-            lines.append(
-                f"⏳ 本轮还剩 {alive_n - len(game['described'])} 人未描述。"
-            )
+            lines.append(f"⏳ 本轮还剩 {alive_n - len(game['described'])} 人未描述。")
         return "\n".join(lines)
 
     def do_spy_vote(self, key: str, sender_id: str, idx_text: str) -> str:
@@ -1120,7 +1776,9 @@ class GroupGamesPlugin(Star):
             "答对得 2 分），「/猜成语 放弃」揭晓答案。"
         )
 
-    def do_idiom_quiz(self, key: str, sender_id: str, sender_name: str, text: str) -> str:
+    def do_idiom_quiz(
+        self, key: str, sender_id: str, sender_name: str, text: str
+    ) -> str:
         """抢答猜成语：答错进入冷却防刷；答对得分并展示解释"""
         sess = self._session(key)
         if self._lazy_expire(key, KEY_IDIOM_QUIZ):
@@ -1137,7 +1795,9 @@ class GroupGamesPlugin(Star):
             return f"⏳ 冷却中，请 {left} 秒后再试（防止刷屏）。"
         answer = game["quiz"]["answer"]
         if guess == answer:
-            total = self._add_score(sender_id, sender_name, 2, group_id=self._extract_group_id(key))
+            total = self._add_score(
+                sender_id, sender_name, 2, group_id=self._extract_group_id(key)
+            )
             sess[KEY_IDIOM_QUIZ] = None
             return (
                 f"🎉 恭喜 {sender_name} 答对！答案是「{answer}」。\n"
@@ -1147,9 +1807,7 @@ class GroupGamesPlugin(Star):
         # 答错：进入冷却防刷
         game["cooldown_until"] = now + self.idiom_quiz_cooldown
         game["last_activity"] = now
-        return (
-            f"❌ 不对哦，再想想～（{self.idiom_quiz_cooldown} 秒冷却防刷）"
-        )
+        return f"❌ 不对哦，再想想～（{self.idiom_quiz_cooldown} 秒冷却防刷）"
 
     def give_up_idiom_quiz(self, key: str) -> str:
         """放弃猜成语并揭晓答案"""
@@ -1340,7 +1998,9 @@ class GroupGamesPlugin(Star):
             game["last_activity"] = now
             return f"❌ {msg}"
         # 校验通过且结果精确等于 24：得分并结束
-        total = self._add_score(sender_id, sender_name, 3, group_id=self._extract_group_id(key))
+        total = self._add_score(
+            sender_id, sender_name, 3, group_id=self._extract_group_id(key)
+        )
         sess[KEY_24] = None
         return (
             f"🎉 恭喜 {sender_name} 算出 24！算式：{text.strip()}\n"
@@ -1399,7 +2059,9 @@ class GroupGamesPlugin(Star):
         game["last_activity"] = now
         price = game["item"]["price"]
         if guess == price:
-            total = self._add_score(sender_id, sender_name, 2, group_id=self._extract_group_id(key))
+            total = self._add_score(
+                sender_id, sender_name, 2, group_id=self._extract_group_id(key)
+            )
             name = game["item"]["name"]
             sess[KEY_PRICE] = None
             return (
@@ -1422,9 +2084,7 @@ class GroupGamesPlugin(Star):
             return "⚠️ 当前没有进行中的猜价格。"
         item = game["item"]
         sess[KEY_PRICE] = None
-        return (
-            f"🔓 答案揭晓：「{item['name']}」的价格是 {item['price']} 元，下次加油！"
-        )
+        return f"🔓 答案揭晓：「{item['name']}」的价格是 {item['price']} 元，下次加油！"
 
     # ==================== 积分排行榜 ====================
 
@@ -1505,7 +2165,8 @@ class GroupGamesPlugin(Star):
         if rest == "放弃":
             return self._reply(event, self.give_up_guess(key))
         return self._reply(
-            event, self.do_guess(key, self._sender_id(event), self._sender_name(event), rest)
+            event,
+            self.do_guess(key, self._sender_id(event), self._sender_name(event), rest),
         )
 
     @filter.command("接龙", priority=200)
@@ -1597,9 +2258,7 @@ class GroupGamesPlugin(Star):
             return self._reply(event, self.give_up_price(key))
         return self._reply(
             event,
-            self.do_price(
-                key, self._sender_id(event), self._sender_name(event), rest
-            ),
+            self.do_price(key, self._sender_id(event), self._sender_name(event), rest),
         )
 
     @filter.command("积分", priority=200)
@@ -1611,21 +2270,38 @@ class GroupGamesPlugin(Star):
         return {
             "version": PLUGIN_VERSION,
             "status": "online",
-            "metrics": {"积分玩家": len(self._scores), "进行中局数": len(self._sessions)},
+            "metrics": {
+                "积分玩家": len(self._scores),
+                "进行中局数": len(self._sessions),
+            },
             "actions": ["get_leaderboard", "add_points"],
         }
 
     async def hub_action(self, action: str, params: dict | None = None) -> dict:
         p = params or {}
         if action == "get_leaderboard":
-            ranked = sorted(self._scores.items(), key=lambda kv: -int(kv[1].get("points", 0)))[:15]
-            return {"ok": True, "data": [{"user_id": k, "nickname": v.get("name", k), "points": v.get("points", 0)} for k, v in ranked]}
+            ranked = sorted(
+                self._scores.items(), key=lambda kv: -int(kv[1].get("points", 0))
+            )[:15]
+            return {
+                "ok": True,
+                "data": [
+                    {
+                        "user_id": k,
+                        "nickname": v.get("name", k),
+                        "points": v.get("points", 0),
+                    }
+                    for k, v in ranked
+                ],
+            }
         if action == "add_points":
             uid = str(p.get("user_id", "")).strip()
             nick = str(p.get("nickname", uid))
             delta = self._safe_int(p.get("delta", 0), 0)
             if not uid or delta <= 0:
                 return {"ok": False, "error": "缺少有效 user_id / delta"}
-            total = self._add_score(uid, nick, delta, group_id=str(p.get("group_id", "")))
+            total = self._add_score(
+                uid, nick, delta, group_id=str(p.get("group_id", ""))
+            )
             return {"ok": True, "data": {"user_id": uid, "total": total}}
         return {"ok": False, "error": f"不支持的动作：{action}"}

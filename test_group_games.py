@@ -1,10 +1,10 @@
-# -*- coding: utf-8 -*-
 """AstrBot 群聊互动小游戏插件单元测试。
 
 直接调用插件逻辑方法（异步命令入口用 asyncio.run），
 覆盖：猜数字（大/小/中/放弃/非法输入）、成语接龙（首尾字/词库/结算）、
 猜歌（全等/模糊/提示/放弃）、群会话隔离、超时清理、随机 seed 固定。
 """
+
 import asyncio
 import os
 import random
@@ -18,10 +18,10 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from astrbot_plugin_group_games.main import (  # noqa: E402
-    GroupGamesPlugin,
+from astrbot_plugin_group_games.main import (
     IDIOMS,
     SONGS,
+    GroupGamesPlugin,
 )
 
 
@@ -38,8 +38,13 @@ class FakeSession:
 class FakeEvent:
     """最小事件替身：仅支持消息文本、会话与发送者信息"""
 
-    def __init__(self, message_str="", umo="default:GroupMessage:1001",
-                 sender_id="u1", sender_name="张三"):
+    def __init__(
+        self,
+        message_str="",
+        umo="default:GroupMessage:1001",
+        sender_id="u1",
+        sender_name="张三",
+    ):
         self.session = FakeSession(umo)
         self.message_str = message_str
         self._sender_id = sender_id
@@ -60,7 +65,6 @@ class FakeEvent:
 
     async def send(self, chain):
         self.sent.append(chain)
-        return None
 
 
 def make_plugin(**cfg):
@@ -76,6 +80,7 @@ def make_plugin(**cfg):
 
 
 # ==================== 猜数字 ====================
+
 
 class TestGuessNumber(unittest.TestCase):
     def _number(self, p, key):
@@ -190,6 +195,7 @@ class TestGuessNumber(unittest.TestCase):
 
 # ==================== 成语接龙 ====================
 
+
 class TestIdiomChain(unittest.TestCase):
     def test_wordlist_size_and_shape(self):
         self.assertGreaterEqual(len(IDIOMS), 200)
@@ -199,10 +205,7 @@ class TestIdiomChain(unittest.TestCase):
     def test_chain_flow_and_validation(self):
         p = make_plugin()
         # 找一个末字可被其他成语衔接的起始成语，保证测试可稳定接龙
-        first = next(
-            w for w in IDIOMS
-            if any(x != w and x[0] == w[-1] for x in IDIOMS)
-        )
+        first = next(w for w in IDIOMS if any(x != w and x[0] == w[-1] for x in IDIOMS))
         r = p.start_chain("g1", first=first)
         self.assertIn(first, r)
         self.assertIn(f"「{first[-1]}」", r)
@@ -263,6 +266,7 @@ class TestIdiomChain(unittest.TestCase):
 
 
 # ==================== 猜歌名 ====================
+
 
 class TestGuessSong(unittest.TestCase):
     def test_song_list_size(self):
@@ -332,6 +336,7 @@ class TestGuessSong(unittest.TestCase):
 
 
 # ==================== 会话隔离与超时 ====================
+
 
 class TestIsolationAndTimeout(unittest.TestCase):
     def test_group_isolation(self):
@@ -407,6 +412,7 @@ class TestIsolationAndTimeout(unittest.TestCase):
 
 
 # ==================== 命令入口（async 处理器） ====================
+
 
 class TestCommands(unittest.TestCase):
     def test_help_command(self):

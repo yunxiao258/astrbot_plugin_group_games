@@ -1,10 +1,10 @@
-# -*- coding: utf-8 -*-
 """新增四种群游戏玩法单元测试。
 
 覆盖：谁是卧底状态机（加入/描述/投票/淘汰/胜负/全局单局锁/超时推进）、
 24 点表达式校验（合法/非法/注入攻击/除零/有解发牌）、猜成语防刷与得分、
 猜价格高低提示与冷却、积分 JSON 原子持久化、新命令入口。
 """
+
 import asyncio
 import json
 import os
@@ -20,13 +20,13 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from astrbot_plugin_group_games.main import (  # noqa: E402
-    GroupGamesPlugin,
+from astrbot_plugin_group_games.main import (
     HELP_TEXT,
     IDIOM_QUIZZES,
     KEY_SPY,
     PRICE_ITEMS,
     SPY_WORDS,
+    GroupGamesPlugin,
 )
 
 
@@ -43,8 +43,13 @@ class FakeSession:
 class FakeEvent:
     """最小事件替身：仅支持消息文本、会话与发送者信息"""
 
-    def __init__(self, message_str="", umo="default:GroupMessage:1001",
-                 sender_id="u1", sender_name="张三"):
+    def __init__(
+        self,
+        message_str="",
+        umo="default:GroupMessage:1001",
+        sender_id="u1",
+        sender_name="张三",
+    ):
         self.session = FakeSession(umo)
         self.message_str = message_str
         self._sender_id = sender_id
@@ -65,7 +70,6 @@ class FakeEvent:
 
     async def send(self, chain):
         self.sent.append(chain)
-        return None
 
 
 def make_plugin(**cfg):
@@ -94,6 +98,7 @@ def _start_spy_5(p):
 
 
 # ==================== 谁是卧底 ====================
+
 
 class TestSpy(unittest.TestCase):
     def test_word_pairs(self):
@@ -202,7 +207,9 @@ class TestSpy(unittest.TestCase):
         idx = alive.index(target) + 1
         other = next(x for x in alive if x != target)
         for pid in list(game["players"]):
-            p.do_spy_vote(k, pid, str(idx) if pid != target else str(alive.index(other) + 1))
+            p.do_spy_vote(
+                k, pid, str(idx) if pid != target else str(alive.index(other) + 1)
+            )
         # 卧底还在：进入第二轮
         game = p._sessions[k][KEY_SPY]
         self.assertIsNotNone(game)
@@ -216,7 +223,9 @@ class TestSpy(unittest.TestCase):
         idx2 = alive2.index(target2) + 1
         other2 = next(x for x in alive2 if x != target2)
         for pid in alive2:
-            p.do_spy_vote(k, pid, str(idx2) if pid != target2 else str(alive2.index(other2) + 1))
+            p.do_spy_vote(
+                k, pid, str(idx2) if pid != target2 else str(alive2.index(other2) + 1)
+            )
         # 存活 3 人继续
         game = p._sessions[k][KEY_SPY]
         self.assertIsNotNone(game)
@@ -228,7 +237,9 @@ class TestSpy(unittest.TestCase):
         idx3 = alive3.index(target3) + 1
         other3 = next(x for x in alive3 if x != target3)
         for pid in alive3:
-            p.do_spy_vote(k, pid, str(idx3) if pid != target3 else str(alive3.index(other3) + 1))
+            p.do_spy_vote(
+                k, pid, str(idx3) if pid != target3 else str(alive3.index(other3) + 1)
+            )
         self.assertIsNone(p._sessions[k][KEY_SPY])
         # 卧底 +5 分
         self.assertEqual(p._scores[spy_id]["points"], 5)
@@ -337,6 +348,7 @@ class TestSpy(unittest.TestCase):
 
 # ==================== 24 点 ====================
 
+
 class Test24Point(unittest.TestCase):
     def test_valid_expressions(self):
         v = GroupGamesPlugin._validate_24_expr
@@ -397,6 +409,7 @@ class Test24Point(unittest.TestCase):
         # 单测安全求值器：函数调用/属性访问/复杂节点一律拒绝
         se = GroupGamesPlugin._safe_eval_24
         import ast as _ast
+
         for src in ("abs(8)", "8 .real", "open('x')", "lambda: 1"):
             node = _ast.parse(src, mode="eval").body
             with self.assertRaises(Exception):
@@ -444,6 +457,7 @@ class Test24Point(unittest.TestCase):
 
 
 # ==================== 猜成语 ====================
+
 
 class TestIdiomQuiz(unittest.TestCase):
     def test_quiz_bank(self):
@@ -518,6 +532,7 @@ class TestIdiomQuiz(unittest.TestCase):
 
 # ==================== 猜价格 ====================
 
+
 class TestPrice(unittest.TestCase):
     def test_items(self):
         self.assertGreaterEqual(len(PRICE_ITEMS), 20)
@@ -576,6 +591,7 @@ class TestPrice(unittest.TestCase):
 
 # ==================== 积分持久化 ====================
 
+
 class TestScores(unittest.TestCase):
     def test_persist_roundtrip(self):
         tmp = tempfile.mkdtemp()
@@ -628,6 +644,7 @@ class TestScores(unittest.TestCase):
 
 
 # ==================== 命令入口（async 处理器） ====================
+
 
 class TestNewCommands(unittest.TestCase):
     def test_help_includes_new_games(self):
